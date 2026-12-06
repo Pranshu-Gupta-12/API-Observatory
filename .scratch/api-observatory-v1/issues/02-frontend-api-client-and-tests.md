@@ -17,7 +17,7 @@ Spec: ../spec.md
 - [x] No hardcoded backend URL remains outside the client module's default.
 - [x] `mockData.js` is gone or contains no helpers used by components.
 - [x] `npm test` in `frontend/` passes.
-- [ ] Update the `CLAUDE.md` gotchas that mention the hardcoded URL and `mockData.js`.
+- [x] Update the `CLAUDE.md` gotchas that mention the hardcoded URL and `mockData.js`.
 
 ## User stories covered
 
@@ -26,5 +26,3 @@ Spec: ../spec.md
 ## Comments
 
 **Resolved.** All requests go through `frontend/src/api/client.js` (`fetch`, base URL from `VITE_API_URL`, default `http://localhost:3000`); `axios` was removed. Date helpers moved to `frontend/src/utils/time.js`; `mockData.js` deleted. Request errors show in a dismissible `role="alert"` banner (backend `error` text, or "Could not reach the server…" on network failure). The detail panel is now a labelled dialog and shows the backend's 24h uptime. `npm test` in `frontend/` runs Vitest + RTL + MSW (4 tests: dashboard totals/cards, details logs + analytics, backend error, unreachable backend). Checked by hand against the local backend on port 3000.
-
-Open: the `CLAUDE.md` gotcha update was blocked for the implementing session (instruction file); needs to be applied by the main session.
