@@ -15,6 +15,11 @@ async function findByUrl(url) {
   return result.rows[0] || null;
 }
 
+async function count() {
+  const result = await query('SELECT count(*)::int AS count FROM services');
+  return result.rows[0].count;
+}
+
 async function create(name, url) {
   const result = await query(
     'INSERT INTO services (name, url) VALUES ($1, $2) RETURNING id, name, url, created_at',
@@ -29,4 +34,4 @@ async function remove(id) {
   return result.rowCount > 0;
 }
 
-module.exports = { findAll, findById, findByUrl, create, remove };
+module.exports = { findAll, findById, findByUrl, count, create, remove };

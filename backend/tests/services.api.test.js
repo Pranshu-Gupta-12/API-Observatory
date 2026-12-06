@@ -196,6 +196,41 @@ describe('POST /api/services', () => {
   });
 });
 
+describe('POST /api/services limit of 40 APIs', () => {
+  async function addManyServices(count) {
+    for (let n = 1; n <= count; n += 1) {
+      await addService(`API ${n}`, `https://1.1.1.1/a${n}`);
+    }
+  }
+
+  test('accepts a 40th API', async () => {
+    await addManyServices(39);
+
+    const response = await request(app)
+      .post('/api/services')
+      .set('X-Admin-Key', ADMIN_KEY)
+      .send({ name: 'Fortieth', url: 'https://1.1.1.1/a40' });
+
+    expect(response.status).toBe(201);
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toHaveLength(40);
+  });
+
+  test('rejects a 41st API with a message about the limit', async () => {
+    await addManyServices(40);
+
+    const response = await request(app)
+      .post('/api/services')
+      .set('X-Admin-Key', ADMIN_KEY)
+      .send({ name: 'One too many', url: 'https://1.1.1.1/a41' });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({ success: false, error: expect.stringMatching(/\b40\b/) });
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toHaveLength(40);
+  });
+});
+
 describe('POST /api/services URL safety', () => {
   async function expectRejected(url, message) {
     const response = await request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name: 'Unsafe', url });
