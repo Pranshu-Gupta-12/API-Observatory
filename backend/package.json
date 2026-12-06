@@ -1,7 +1,7 @@
 {
-  "name": "api-observability-platform",
+  "name": "api-observatory-backend",
   "version": "1.0.0",
-  "description": "API Observability Platform - SaaS monitoring simulation",
+  "description": "API Observatory backend: Express REST API for monitored APIs, their check logs and analytics",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

@@ -207,7 +207,7 @@ export default function App() {
             Endpoint Health
           </h1>
           <p className="text-sm text-muted mt-1">
-            Real-time monitoring across all registered APIs
+            Every registered API, checked every 15 minutes
           </p>
         </div>
 
