@@ -120,7 +120,7 @@ are for PowerShell; on macOS/Linux use `cp` instead of `Copy-Item`.
    ```
 
    Open http://localhost:5173. Click **Add API**, enter your admin key and a URL such as
-   `https://example.com`. With the local cron on, its status appears within a minute.
+   `https://example.com`. With the local cron on, its status appears within a minute or two.
 
 To run the real Worker locally instead of the Express cron, see [worker/README.md](worker/README.md).
 
