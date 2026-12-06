@@ -93,6 +93,23 @@ off (`ENABLE_LOCAL_CRON` unset) so the two don't both write logs.
 
 The schedules are `triggers.crons` in `wrangler.jsonc` (keep `CRONS` in `src/scheduledHandler.js` in step).
 
+## Deploying (GitHub Actions)
+
+`.github/workflows/ci.yml` runs the backend, Worker and frontend tests on every push and pull
+request. On a push to `main`, once all three pass, it runs `npx wrangler deploy` here. Until the
+secrets below exist, the deploy job is skipped with a notice and the run stays green.
+
+GitHub repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | What it is |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token made from the "Edit Cloudflare Workers" template |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID (Workers & Pages overview page) |
+
+The Worker's own `DATABASE_URL` is not a GitHub secret: set it once with
+`npx wrangler secret put DATABASE_URL` (the `api_observatory_worker` role's Neon connection
+string). Deploys keep it.
+
 ## Database role
 
 The Worker should connect as a role that can only read monitored APIs, write logs and run claims,

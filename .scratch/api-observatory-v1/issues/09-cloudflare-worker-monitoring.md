@@ -33,7 +33,7 @@ Spec: ../spec.md
 
 Migration `002_worker_monitoring.sql`: `run_claims(scheduled_time PK, claimed_at)`, nullable `service_logs.run_time`, and `UNIQUE (service_id, run_time)`.
 
-Claim and list is one statement: `INSERT … ON CONFLICT DO UPDATE … WHERE` (the claim is older than 10 minutes and its run has no logs), then the APIs are listed only if a row came back. Save is one `INSERT … SELECT FROM UNNEST(…) JOIN services … ON CONFLICT DO NOTHING`. The join skips an API deleted mid-run instead of failing the whole save on the foreign key.
+Claim and list is one statement: `INSERT â€¦ ON CONFLICT DO UPDATE â€¦ WHERE` (the claim is older than 10 minutes and its run has no logs), then the APIs are listed only if a row came back. Save is one `INSERT â€¦ SELECT FROM UNNEST(â€¦) JOIN services â€¦ ON CONFLICT DO NOTHING`. The join skips an API deleted mid-run instead of failing the whole save on the foreign key.
 
 Express: the cron starts only when `ENABLE_LOCAL_CRON=true` (`startLocalCronIfEnabled`). **This changes local behaviour:** the backend no longer checks APIs unless that line is added to `backend/.env`.
 
