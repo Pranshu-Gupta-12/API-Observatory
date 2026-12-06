@@ -12,6 +12,18 @@ async function addService(name, url) {
   return response.body.data;
 }
 
+async function waitForBlockedQueries(count) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const { rows } = await pool.query(
+      `SELECT count(*)::int AS count FROM pg_locks
+       WHERE NOT granted AND relation = 'services'::regclass`
+    );
+    if (rows[0].count >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`Expected ${count} queries waiting on the services table`);
+}
+
 beforeEach(resetDatabase);
 afterAll(closeDatabase);
 
@@ -129,6 +141,58 @@ describe('POST /api/services', () => {
     expect(response.body.success).toBe(false);
     const list = await request(app).get('/api/services');
     expect(list.body.data).toEqual([]);
+  });
+
+  test.each([
+    ['missing', { url: 'https://api.github.com' }],
+    ['blank', { name: '   ', url: 'https://api.github.com' }]
+  ])('rejects a create with a %s name', async (_label, body) => {
+    const response = await request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send(body);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ success: false, error: expect.stringMatching(/name/i) });
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toEqual([]);
+  });
+
+  test('rejects a second API with the same URL', async () => {
+    await addService('GitHub', 'https://api.github.com');
+
+    const response = await request(app)
+      .post('/api/services')
+      .set('X-Admin-Key', ADMIN_KEY)
+      .send({ name: 'GitHub again', url: 'https://api.github.com' });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({ success: false, error: expect.stringMatching(/already/i) });
+    const list = await request(app).get('/api/services');
+    expect(list.body.data.map((s) => s.name)).toEqual(['GitHub']);
+  });
+
+  test('two concurrent creates of the same URL give one 201 and one 409', async () => {
+    const create = (name) =>
+      request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name, url: 'https://api.github.com' });
+
+    // Lock the table so both requests' duplicate checks queue up, then release it so
+    // both pass the check together and race to insert: the database must reject one.
+    const lock = await pool.connect();
+    let responses;
+    try {
+      await lock.query('BEGIN');
+      await lock.query('LOCK TABLE services IN ACCESS EXCLUSIVE MODE');
+      const pending = Promise.all([create('First'), create('Second')]);
+      await waitForBlockedQueries(2);
+      await lock.query('COMMIT');
+      responses = await pending;
+    } finally {
+      lock.release();
+    }
+
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+    const conflict = responses.find((r) => r.status === 409);
+    expect(conflict.body).toEqual({ success: false, error: expect.stringMatching(/already/i) });
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toHaveLength(1);
   });
 });
 

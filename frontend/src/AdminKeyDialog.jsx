@@ -2,7 +2,8 @@ import { useState } from 'react';
 import Dialog from './Dialog';
 
 // Asks the owner for the admin key. Only the owner can add or delete APIs.
-export default function AdminKeyDialog({ onCancel, onSubmit }) {
+// `error` explains why it is asking again, e.g. after the backend rejected a key.
+export default function AdminKeyDialog({ error, onCancel, onSubmit }) {
   const [key, setKey] = useState('');
 
   function handleSubmit(e) {
@@ -17,6 +18,11 @@ export default function AdminKeyDialog({ onCancel, onSubmit }) {
           Adding and deleting APIs is limited to the owner. Enter the admin key; this browser will
           remember it.
         </p>
+        {error && (
+          <p role="alert" className="text-xs text-down mb-3">
+            {error}
+          </p>
+        )}
         <label htmlFor="admin-key" className="sr-only">
           Admin key
         </label>

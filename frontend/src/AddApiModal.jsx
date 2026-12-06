@@ -5,6 +5,8 @@ export default function AddApiModal({ onClose, onAdd }) {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   function validate() {
     const next = {};
@@ -18,10 +20,19 @@ export default function AddApiModal({ onClose, onAdd }) {
     return Object.keys(next).length === 0;
   }
 
-  function handleSubmit(e) {
+  // Stays open on a server error (bad input, duplicate URL, missing key) so it can be corrected.
+  async function handleSubmit(e) {
     e.preventDefault();
-    if (!validate()) return;
-    onAdd(name.trim(), url.trim());
+    if (submitting || !validate()) return;
+    setServerError(null);
+    setSubmitting(true);
+    try {
+      await onAdd(name.trim(), url.trim());
+    } catch (err) {
+      setServerError(err.message);
+      setSubmitting(false);
+      return;
+    }
     onClose();
   }
 
@@ -103,6 +114,16 @@ export default function AddApiModal({ onClose, onAdd }) {
             )}
           </div>
 
+          {serverError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-down/30 bg-down/10 px-3 py-2.5"
+            >
+              <AlertCircle className="w-4 h-4 text-down shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-200">{serverError}</p>
+            </div>
+          )}
+
           <div className="flex gap-3 pt-1">
             <button
               type="button"
@@ -113,7 +134,8 @@ export default function AddApiModal({ onClose, onAdd }) {
             </button>
             <button
               type="submit"
-              className="flex-1 py-2.5 rounded-lg bg-accent hover:bg-accent/90 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              disabled={submitting}
+              className="flex-1 py-2.5 rounded-lg bg-accent hover:bg-accent/90 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" />
               Add API

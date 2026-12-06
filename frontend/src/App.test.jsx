@@ -135,14 +135,109 @@ describe('deleting an API', () => {
   });
 });
 
+async function addApi(user, name, url) {
+  await user.click(screen.getByRole('button', { name: 'Add API' }));
+  await user.type(screen.getByPlaceholderText('e.g. User Auth Service'), name);
+  await user.type(screen.getByPlaceholderText('https://api.example.com/v1/health'), url);
+  await submitAddForm(user);
+}
+
+function addForm() {
+  return screen.queryByPlaceholderText('e.g. User Auth Service')?.closest('form') ?? null;
+}
+
+async function submitAddForm(user) {
+  await user.click(within(addForm()).getByRole('button', { name: 'Add API' }));
+}
+
+async function enterAdminKey(user, key) {
+  const keyDialog = await screen.findByRole('dialog', { name: 'Admin key' });
+  await user.type(within(keyDialog).getByLabelText('Admin key'), key);
+  await user.click(within(keyDialog).getByRole('button', { name: 'Continue' }));
+}
+
+// A fake create endpoint that refuses URLs already in `list`, like the real backend.
+function fakeCreate(list) {
+  server.use(
+    http.post(`${API_URL}/api/services`, async ({ request }) => {
+      const { name, url } = await request.json();
+      if (list.some((s) => s.url === url)) {
+        return HttpResponse.json({ success: false, error: `Service with url ${url} already exists` }, { status: 409 });
+      }
+      list.push({ id: 100 + list.length, name, url });
+      return HttpResponse.json({ success: true, data: list.at(-1) }, { status: 201 });
+    })
+  );
+}
+
+describe('adding an API', () => {
+  it('shows a duplicate-URL error in the form, keeps it open, and closes once corrected', async () => {
+    const list = [...services];
+    fakeBackend(list);
+    fakeCreate(list);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('button', { name: /^Auth Service/ });
+
+    await addApi(user, 'Auth copy', 'https://auth.example.com/health');
+    await enterAdminKey(user, 'secret-key');
+
+    expect(await within(addForm()).findByRole('alert')).toHaveTextContent(
+      'Service with url https://auth.example.com/health already exists'
+    );
+    expect(screen.getByPlaceholderText('e.g. User Auth Service')).toHaveValue('Auth copy');
+
+    const urlInput = screen.getByPlaceholderText('https://api.example.com/v1/health');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'https://auth-copy.example.com/health');
+    await submitAddForm(user);
+
+    const card = await screen.findByRole('button', { name: /^Auth copy/ });
+    expect(addForm()).not.toBeInTheDocument();
+    expect(card).toHaveTextContent('Not checked yet');
+  });
+
+  it('shows a validation error from the backend in the form and keeps it open', async () => {
+    fakeBackend([]);
+    server.use(
+      http.post(`${API_URL}/api/services`, () =>
+        HttpResponse.json({ success: false, error: 'url must be a valid URL' }, { status: 400 })
+      )
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('No APIs registered');
+
+    await addApi(user, 'Broken', 'https://bad host');
+    await enterAdminKey(user, 'secret-key');
+
+    expect(await within(addForm()).findByRole('alert')).toHaveTextContent('url must be a valid URL');
+    expect(screen.getByPlaceholderText('https://api.example.com/v1/health')).toHaveValue('https://bad host');
+  });
+
+  it('keeps the form open when the admin key is rejected and the owner cancels', async () => {
+    fakeBackend([]);
+    server.use(
+      http.post(`${API_URL}/api/services`, () =>
+        HttpResponse.json({ success: false, error: 'A valid admin key is required' }, { status: 401 })
+      )
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('No APIs registered');
+
+    await addApi(user, 'New', 'https://new.example.com');
+    await enterAdminKey(user, 'wrong-key');
+    const askedAgain = await screen.findByRole('dialog', { name: 'Admin key' });
+    expect(within(askedAgain).getByRole('alert')).toHaveTextContent('A valid admin key is required');
+    await user.click(within(askedAgain).getByRole('button', { name: 'Cancel' }));
+
+    expect(await within(addForm()).findByRole('alert')).toHaveTextContent('A valid admin key is required');
+    expect(screen.getByPlaceholderText('e.g. User Auth Service')).toHaveValue('New');
+  });
+});
+
 describe('admin key', () => {
-  async function addApi(user, name, url) {
-    await user.click(screen.getByRole('button', { name: 'Add API' }));
-    await user.type(screen.getByPlaceholderText('e.g. User Auth Service'), name);
-    await user.type(screen.getByPlaceholderText('https://api.example.com/v1/health'), url);
-    const form = screen.getByPlaceholderText('e.g. User Auth Service').closest('form');
-    await user.click(within(form).getByRole('button', { name: 'Add API' }));
-  }
 
   it('is asked for on the first add and remembered after that, even after a reload', async () => {
     const list = [];

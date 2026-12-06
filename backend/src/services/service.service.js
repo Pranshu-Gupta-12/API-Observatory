@@ -19,12 +19,22 @@ async function getServiceById(id) {
   return service;
 }
 
+const UNIQUE_VIOLATION = '23505';
+
 async function createService(name, url) {
-  const existing = await serviceRepository.findByUrl(url);
-  if (existing) {
-    throw new HttpError(409, `Service with url ${url} already exists`);
+  const duplicateUrl = () => new HttpError(409, `Service with url ${url} already exists`);
+  if (await serviceRepository.findByUrl(url)) {
+    throw duplicateUrl();
   }
-  return serviceRepository.create(name.trim(), url.trim());
+  try {
+    return await serviceRepository.create(name.trim(), url.trim());
+  } catch (err) {
+    // A concurrent create can pass the check above too; the unique index rejects the loser.
+    if (err.code === UNIQUE_VIOLATION) {
+      throw duplicateUrl();
+    }
+    throw err;
+  }
 }
 
 async function deleteService(id) {

@@ -36,40 +36,42 @@ export default function ApiCard({ api, status, avgResponseTime, lastChecked, onC
               }`}
             />
             <span
-              className={`text-xs font-bold tracking-widest uppercase ${
-                isUnknown ? 'text-muted' : isUp ? 'text-up' : 'text-down'
+              className={`text-xs ${
+                isUnknown ? 'text-muted' : `font-bold tracking-widest uppercase ${isUp ? 'text-up' : 'text-down'}`
               }`}
             >
-              {status}
+              {isUnknown ? 'Not checked yet' : status}
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-xs text-muted leading-none mb-1">Latency</p>
-              <p
-                className={`text-sm font-semibold tabular ${
-                  avgResponseTime > 1000
-                    ? 'text-down'
-                    : avgResponseTime > 400
-                    ? 'text-warn'
-                    : 'text-slate-200'
-                }`}
-              >
-                {avgResponseTime > 0 ? `${avgResponseTime}ms` : '—'}
-              </p>
-            </div>
-
-            <div className="text-right">
-              <p className="text-xs text-muted leading-none mb-1">Checked</p>
-              <div className="flex items-center gap-1 justify-end">
-                <Clock className="w-3 h-3 text-muted" />
-                <p className="text-sm font-medium text-slate-300 tabular">
-                  {formatTimestamp(lastChecked)}
+          {!isUnknown && (
+            <div className="flex items-center gap-4">
+              <div className="text-right">
+                <p className="text-xs text-muted leading-none mb-1">Latency</p>
+                <p
+                  className={`text-sm font-semibold tabular ${
+                    avgResponseTime > 1000
+                      ? 'text-down'
+                      : avgResponseTime > 400
+                      ? 'text-warn'
+                      : 'text-slate-200'
+                  }`}
+                >
+                  {avgResponseTime > 0 ? `${avgResponseTime}ms` : '—'}
                 </p>
               </div>
+
+              <div className="text-right">
+                <p className="text-xs text-muted leading-none mb-1">Checked</p>
+                <div className="flex items-center gap-1 justify-end">
+                  <Clock className="w-3 h-3 text-muted" />
+                  <p className="text-sm font-medium text-slate-300 tabular">
+                    {formatTimestamp(lastChecked)}
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </button>
       <button
