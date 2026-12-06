@@ -1,0 +1,19 @@
+{
+  "name": "api-observatory-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API Observatory monitoring Worker: checks every monitored API every 15 minutes (Cloudflare Cron Trigger)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "pg": "^8.23.1",
+    "wrangler": "^4.171.0"
+  }
+}

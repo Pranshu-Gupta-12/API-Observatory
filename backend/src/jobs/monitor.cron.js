@@ -20,6 +20,15 @@ function startMonitoringCron() {
   return task;
 }
 
+// Returns the cron task, or null when ENABLE_LOCAL_CRON is not "true" (the default).
+function startLocalCronIfEnabled() {
+  if (!env.enableLocalCron) {
+    logger.info('Local monitoring cron is off (set ENABLE_LOCAL_CRON=true to check APIs from Express)');
+    return null;
+  }
+  return startMonitoringCron();
+}
+
 function stopMonitoringCron() {
   if (task) {
     task.stop();
@@ -27,4 +36,4 @@ function stopMonitoringCron() {
   }
 }
 
-module.exports = { startMonitoringCron, stopMonitoringCron };
+module.exports = { startMonitoringCron, startLocalCronIfEnabled, stopMonitoringCron };

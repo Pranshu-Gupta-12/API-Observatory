@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "api-observatory-monitor",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": {
+    // Every 15 minutes. Ticket 10 adds the daily retention trigger.
+    "crons": ["*/15 * * * *"]
+  },
+  "vars": {
+    "PING_TIMEOUT_MS": "5000"
+  }
+  // DATABASE_URL is a secret: `npx wrangler secret put DATABASE_URL` (deploy, ticket 12),
+  // or a line in worker/.dev.vars for local runs (git-ignored).
+}

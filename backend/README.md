@@ -44,7 +44,7 @@ npm run seed
 npm start
 ```
 
-The API runs on `http://localhost:3000`. Every minute the cron job pings all registered services and writes results to `service_logs`.
+The API runs on `http://localhost:3000`. Monitoring itself runs in the Cloudflare Worker (`../worker`). For local development without the Worker, set `ENABLE_LOCAL_CRON=true` in `.env`: Express then pings every registered service on `CRON_SCHEDULE` (every minute by default) and writes results to `service_logs`. The local cron is off by default, so Express and the Worker never both check APIs.
 
 ## API Endpoints
 
@@ -102,7 +102,7 @@ List services:
 curl http://localhost:3000/api/services
 ```
 
-Fetch logs after waiting at least one cron cycle:
+Fetch logs after at least one check (local cron or Worker run):
 
 ```
 curl http://localhost:3000/api/services/1/logs
