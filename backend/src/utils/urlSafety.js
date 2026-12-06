@@ -57,4 +57,16 @@ async function findUnsafeUrlReason(url) {
   return null;
 }
 
-module.exports = { findUnsafeUrlReason };
+// A DNS lookup for outgoing requests (axios `lookup` option). It resolves the host
+// again at connection time and refuses to connect if any answer is unsafe, so a DNS
+// answer that changed since the URL was validated cannot reach an internal address.
+async function lookupSafeAddresses(host) {
+  const resolved = await dns.lookup(host, { all: true, verbatim: true });
+  for (const { address } of resolved) {
+    const reason = findUnsafeAddressReason(address, `${host} resolves to `);
+    if (reason) throw new Error(reason);
+  }
+  return resolved;
+}
+
+module.exports = { findUnsafeUrlReason, lookupSafeAddresses };

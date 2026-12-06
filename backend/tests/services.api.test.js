@@ -1,4 +1,12 @@
 const request = require('supertest');
+
+// The redirect probe is the app's only outgoing HTTP call on create. Fake it at the
+// HTTP boundary so tests never touch the network; the monitor's pingUrl stays real.
+jest.mock('../src/utils/httpClient', () => ({
+  ...jest.requireActual('../src/utils/httpClient'),
+  requestWithoutRedirects: jest.fn()
+}));
+const { requestWithoutRedirects } = require('../src/utils/httpClient');
 const app = require('../src/app');
 const { pool, resetDatabase, insertLog, closeDatabase } = require('./support/database');
 
@@ -25,6 +33,10 @@ async function waitForBlockedQueries(count) {
 }
 
 beforeEach(resetDatabase);
+beforeEach(() => {
+  requestWithoutRedirects.mockReset();
+  requestWithoutRedirects.mockResolvedValue({ statusCode: 200, location: null });
+});
 afterAll(closeDatabase);
 
 describe('GET /health', () => {
@@ -193,6 +205,69 @@ describe('POST /api/services', () => {
     expect(conflict.body).toEqual({ success: false, error: expect.stringMatching(/already/i) });
     const list = await request(app).get('/api/services');
     expect(list.body.data).toHaveLength(1);
+  });
+});
+
+describe('POST /api/services redirect warning', () => {
+  const create = (name, url) => request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name, url });
+
+  test('a URL answering 301 is still added and reports where it redirects', async () => {
+    requestWithoutRedirects.mockResolvedValue({ statusCode: 301, location: 'https://1.0.0.1/v2' });
+
+    const response = await create('Moved', 'https://1.1.1.1/v1');
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).toEqual(
+      expect.objectContaining({ name: 'Moved', url: 'https://1.1.1.1/v1', redirectsTo: 'https://1.0.0.1/v2' })
+    );
+    const list = await request(app).get('/api/services');
+    expect(list.body.data.map((s) => s.url)).toEqual(['https://1.1.1.1/v1']);
+  });
+
+  test('a 302 with a relative Location reports the full URL to register instead', async () => {
+    requestWithoutRedirects.mockResolvedValue({ statusCode: 302, location: '/v2/status?x=1' });
+
+    const response = await create('Moved', 'https://1.1.1.1/v1/status');
+
+    expect(response.status).toBe(201);
+    expect(response.body.data.redirectsTo).toBe('https://1.1.1.1/v2/status?x=1');
+  });
+
+  test.each([
+    ['a link-local address', 'http://169.254.169.254/latest/meta-data'],
+    ['this machine', 'http://127.0.0.1:8080/admin'],
+    ['a non-HTTP scheme', 'file:///etc/passwd']
+  ])('a redirect to %s is not suggested', async (_label, location) => {
+    requestWithoutRedirects.mockResolvedValue({ statusCode: 302, location });
+
+    const response = await create('Sneaky', 'https://1.1.1.1');
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).not.toHaveProperty('redirectsTo');
+  });
+
+  test.each([
+    ['200 OK', { statusCode: 200, location: null }],
+    ['a non-redirect status that sends a Location header', { statusCode: 201, location: 'https://1.0.0.1/new' }]
+  ])('a URL answering %s has no redirect flag', async (_label, answer) => {
+    requestWithoutRedirects.mockResolvedValue(answer);
+
+    const response = await create('Plain', 'https://1.1.1.1');
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).not.toHaveProperty('redirectsTo');
+  });
+
+  test('a network failure during the redirect check does not block the add', async () => {
+    requestWithoutRedirects.mockRejectedValue(new Error('connect ECONNREFUSED 1.1.1.1:443'));
+
+    const response = await create('Unreachable', 'https://1.1.1.1');
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).toEqual(expect.objectContaining({ name: 'Unreachable' }));
+    expect(response.body.data).not.toHaveProperty('redirectsTo');
+    const list = await request(app).get('/api/services');
+    expect(list.body.data.map((s) => s.name)).toEqual(['Unreachable']);
   });
 });
 

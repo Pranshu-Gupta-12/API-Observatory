@@ -115,10 +115,12 @@ export default function App() {
   }
 
   // The add form waits on this: it stays open and shows the error if it rejects.
+  // Resolves with the created API (its `redirectsTo` drives the form's redirect warning).
   function handleAddApi(name, url) {
     return runAdminAction(async () => {
-      await createService(name, url);
+      const created = await createService(name, url);
       await fetchServices();
+      return created;
     });
   }
 

@@ -1,4 +1,6 @@
 const serviceRepository = require('../repositories/service.repository');
+const { requestWithoutRedirects } = require('../utils/httpClient');
+const { findUnsafeUrlReason } = require('../utils/urlSafety');
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -25,6 +27,8 @@ const UNIQUE_VIOLATION = '23505';
 // free plan's 50-subrequest budget, with room left for its database calls.
 const MAX_SERVICES = 40;
 
+const REDIRECT_PROBE_TIMEOUT_MS = 3000;
+
 async function createService(name, url) {
   const duplicateUrl = () => new HttpError(409, `Service with url ${url} already exists`);
   if (await serviceRepository.findByUrl(url)) {
@@ -36,14 +40,32 @@ async function createService(name, url) {
       `Limit reached: at most ${MAX_SERVICES} APIs can be monitored. Delete one before adding another.`
     );
   }
+  let service;
   try {
-    return await serviceRepository.create(name.trim(), url.trim());
+    service = await serviceRepository.create(name.trim(), url.trim());
   } catch (err) {
     // A concurrent create can pass the check above too; the unique index rejects the loser.
     if (err.code === UNIQUE_VIOLATION) {
       throw duplicateUrl();
     }
     throw err;
+  }
+  const redirectsTo = await findRedirectTarget(service.url);
+  return redirectsTo ? { ...service, redirectsTo } : service;
+}
+
+// The monitor does not follow redirects, so a redirecting URL is worth a warning.
+// The check is advisory: if it fails for any reason, the API is still added.
+async function findRedirectTarget(url) {
+  try {
+    const { statusCode, location } = await requestWithoutRedirects(url, REDIRECT_PROBE_TIMEOUT_MS);
+    const isRedirect = statusCode >= 300 && statusCode < 400;
+    if (!isRedirect || !location) return null;
+    const target = new URL(location, url).href;
+    // Only suggest a URL that could itself be added (same rules as on create).
+    return (await findUnsafeUrlReason(target)) ? null : target;
+  } catch (err) {
+    return null;
   }
 }
 

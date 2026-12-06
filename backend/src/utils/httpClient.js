@@ -1,5 +1,6 @@
 const axios = require('axios');
 const env = require('../config/env');
+const { lookupSafeAddresses } = require('./urlSafety');
 
 async function pingUrl(url) {
   const startTime = Date.now();
@@ -23,4 +24,18 @@ async function pingUrl(url) {
   }
 }
 
-module.exports = { pingUrl };
+// One GET that does not follow redirects. The body is discarded. Rejects on network
+// errors, timeouts, or a host that now resolves to an unsafe address.
+async function requestWithoutRedirects(url, timeoutMs) {
+  const response = await axios.get(url, {
+    timeout: timeoutMs,
+    maxRedirects: 0,
+    validateStatus: () => true,
+    responseType: 'stream',
+    lookup: lookupSafeAddresses
+  });
+  response.data.destroy();
+  return { statusCode: response.status, location: response.headers.location || null };
+}
+
+module.exports = { pingUrl, requestWithoutRedirects };

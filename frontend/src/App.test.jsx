@@ -250,6 +250,37 @@ describe('adding an API', () => {
   });
 });
 
+describe('redirect warning', () => {
+  it('after adding a URL that redirects, the form warns and suggests the final URL', async () => {
+    const list = [];
+    fakeBackend(list);
+    server.use(
+      http.post(`${API_URL}/api/services`, async ({ request }) => {
+        const { name, url } = await request.json();
+        list.push({ id: 100, name, url });
+        return HttpResponse.json(
+          { success: true, data: { ...list[0], redirectsTo: 'https://new.example.com/v2/health' } },
+          { status: 201 }
+        );
+      })
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByText('No APIs registered');
+
+    await addApi(user, 'Moved', 'https://old.example.com/health');
+    await enterAdminKey(user, 'secret-key');
+
+    expect(await screen.findByRole('button', { name: /^Moved/ })).toBeInTheDocument();
+    const warning = await within(addForm()).findByRole('status');
+    expect(warning).toHaveTextContent('https://new.example.com/v2/health');
+    expect(warning).toHaveTextContent(/redirect/i);
+
+    await user.click(within(addForm()).getByRole('button', { name: 'Done' }));
+    expect(addForm()).not.toBeInTheDocument();
+  });
+});
+
 describe('admin key', () => {
 
   it('is asked for on the first add and remembered after that, even after a reload', async () => {
