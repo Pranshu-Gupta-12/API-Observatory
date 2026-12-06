@@ -1,14 +1,23 @@
 # API Observatory monitoring Worker
 
 A Cloudflare Worker that checks every monitored API every 15 minutes (Cron Trigger) and writes
-the results to Postgres (Neon in production). It reads the monitored APIs straight from the
+the results to Postgres (Neon in production). Once a day it deletes logs older than 30 days. It reads the monitored APIs straight from the
 database, so the Express API on Render never has to wake up for monitoring.
 
 ## How a run works
 
-`src/index.js` is a thin `scheduled` handler that calls `runMonitoringCycle` in
-`src/monitoringCycle.js` with its dependencies: the database adapter, `fetch`, the run's
-scheduled time and a clock.
+`src/index.js` builds the dependencies (database adapter, `fetch`, clock, settings) and hands
+each Cron Trigger to `src/scheduledHandler.js`, which routes it by its cron string:
+
+| Cron Trigger | Job |
+| --- | --- |
+| `*/15 * * * *` | `runMonitoringCycle` in `src/monitoringCycle.js` (below) |
+| `0 3 * * *` (03:00 UTC) | `runRetention` in `src/retention.js`: one `DELETE` of logs whose check time is older than `RETENTION_DAYS` (30) |
+
+An unknown cron string fails the invocation instead of doing nothing. `CRONS` in
+`src/scheduledHandler.js` must match `triggers.crons` in `wrangler.jsonc`; a test checks this.
+
+A monitoring run:
 
 1. **Claim and list (1 query).** The run inserts its scheduled time into `run_claims`. Only the
    invocation whose insert wins gets the list of APIs; a duplicated or retried invocation of the
@@ -34,7 +43,7 @@ npm install
 npm test
 ```
 
-The tests call `runMonitoringCycle` directly with a fake `fetch` (no network) and the
+The tests call `runMonitoringCycle`, `runRetention` and the scheduled handler directly with a fake `fetch` (no network) and the
 node-postgres adapter on the backend's test database. They use `TEST_DATABASE_URL` from the
 shell or from `../backend/.env` (the name must end in `_test`; it is migrated with the backend's
 migrations and wiped between tests). Don't run them at the same time as the backend tests.
@@ -66,6 +75,9 @@ Cloudflare account is needed.
    `{"event":"monitoring-run","claimed":true,"checked":5,"up":4,"down":1}`, and new rows appear in
    `service_logs`.
 
+To run the daily cleanup instead: `curl "http://127.0.0.1:8787/__scheduled?cron=0+3+*+*+*"`
+(prints `{"cron":"0 3 * * *","deleted":N}`).
+
 Each local trigger uses the current time as its scheduled time, so every trigger is a new run.
 Note that the run really calls the monitored URLs, and that the local cron in Express should stay
 off (`ENABLE_LOCAL_CRON` unset) so the two don't both write logs.
@@ -76,9 +88,10 @@ off (`ENABLE_LOCAL_CRON` unset) so the two don't both write logs.
 | --- | --- | --- |
 | `DATABASE_URL` | Worker secret (`npx wrangler secret put DATABASE_URL`) | none, required |
 | `PING_TIMEOUT_MS` | `vars` in `wrangler.jsonc` | `5000` |
+| `RETENTION_DAYS` | `vars` in `wrangler.jsonc` | `30` |
 | `NEON_FETCH_ENDPOINT` | `.dev.vars`, local development only | unset (Neon) |
 
-The cron schedule is `triggers.crons` in `wrangler.jsonc`.
+The schedules are `triggers.crons` in `wrangler.jsonc` (keep `CRONS` in `src/scheduledHandler.js` in step).
 
 ## Database role
 

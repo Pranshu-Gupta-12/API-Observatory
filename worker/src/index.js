@@ -1,8 +1,9 @@
 import { neon, neonConfig } from '@neondatabase/serverless';
 import { createMonitorDatabase } from './database.js';
-import { runMonitoringCycle } from './monitoringCycle.js';
+import { createScheduledHandler } from './scheduledHandler.js';
 
 const DEFAULT_PING_TIMEOUT_MS = 5000;
+const DEFAULT_RETENTION_DAYS = 30;
 
 function neonDatabase(env) {
   // Local development only: send SQL to scripts/local-sql-proxy.js instead of Neon.
@@ -13,16 +14,18 @@ function neonDatabase(env) {
   return createMonitorDatabase((text, params) => sql.query(text, params));
 }
 
+const runScheduledJob = createScheduledHandler((env) => ({
+  db: neonDatabase(env),
+  fetch: (url, init) => fetch(url, init),
+  now: () => Date.now(),
+  timeoutMs: Number(env.PING_TIMEOUT_MS) || DEFAULT_PING_TIMEOUT_MS,
+  retentionDays: Number(env.RETENTION_DAYS) || DEFAULT_RETENTION_DAYS
+}));
+
 export default {
-  // Cron Trigger (every 15 minutes, see wrangler.jsonc). A thrown error marks the invocation failed.
+  // Cron Triggers: see wrangler.jsonc. A thrown error marks the invocation failed.
   async scheduled(controller, env) {
-    const summary = await runMonitoringCycle({
-      db: neonDatabase(env),
-      fetch: (url, init) => fetch(url, init),
-      scheduledTime: controller.scheduledTime,
-      now: () => Date.now(),
-      timeoutMs: Number(env.PING_TIMEOUT_MS) || DEFAULT_PING_TIMEOUT_MS
-    });
-    console.log(JSON.stringify({ event: 'monitoring-run', cron: controller.cron, ...summary }));
+    const summary = await runScheduledJob(controller, env);
+    console.log(JSON.stringify({ cron: controller.cron, ...summary }));
   }
 };

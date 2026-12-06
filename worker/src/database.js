@@ -27,6 +27,11 @@ const SAVE_RESULTS = `
   JOIN services s ON s.id = r.service_id
   ON CONFLICT (service_id, run_time) DO NOTHING`;
 
+// Deletes by the actual check time and returns only the count, not the deleted rows.
+const DELETE_LOGS_OLDER_THAN = `
+  WITH deleted AS (DELETE FROM service_logs WHERE created_at < $1 RETURNING 1)
+  SELECT COUNT(*)::int AS deleted FROM deleted`;
+
 export function createMonitorDatabase(runQuery) {
   return {
     /**
@@ -52,6 +57,12 @@ export function createMonitorDatabase(runQuery) {
         results.map((r) => r.errorMessage),
         new Date(scheduledTime)
       ]);
+    },
+
+    /** Returns how many logs were deleted. */
+    async deleteLogsOlderThan(cutoff) {
+      const [row] = await runQuery(DELETE_LOGS_OLDER_THAN, [new Date(cutoff)]);
+      return row.deleted;
     }
   };
 }
