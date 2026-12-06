@@ -33,3 +33,4 @@ Secrets for ticket 12 (also in `worker/README.md`, "Deploying"):
 
 Checked before pushing: a clean clone (no `.env`, no `node_modules`) passed `npm ci && npm test` in all three folders, giving backend 61, Worker 25 and frontend 14.
 
+First run on GitHub (push to `test-skills`, commit a84e862): Backend, Worker and Frontend tests all passed in about 30 s, and Deploy Worker was skipped because the branch isn't `main`. https://github.com/Pranshu-Gupta-12/API-Observatory/actions/runs/47637030607. The missing-secret path on `main` has not run yet; it first happens when `test-skills` is merged into `main` before ticket 12 adds the secrets.
