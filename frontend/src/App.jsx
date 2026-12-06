@@ -1,10 +1,19 @@
 import { useState, useMemo, useEffect } from 'react';
 import { AlertCircle, Plus, Radio, RefreshCw, X } from 'lucide-react';
-import { createService, getServiceLogs, listServices } from './api/client';
+import {
+  createService,
+  deleteService,
+  getAdminKey,
+  getServiceLogs,
+  listServices,
+  saveAdminKey,
+} from './api/client';
 import MetricBar from './MetricBar';
 import ApiCard from './ApiCard';
 import AddApiModal from './AddApiModal';
 import DetailPanel from './DetailPanel';
+import ConfirmDeleteDialog from './ConfirmDeleteDialog';
+import AdminKeyDialog from './AdminKeyDialog';
 
 export default function App() {
   const [apis, setApis] = useState([]);
@@ -13,6 +22,9 @@ export default function App() {
   const [serviceLogs, setServiceLogs] = useState({});
   const [serviceAnalytics, setServiceAnalytics] = useState({});
   const [error, setError] = useState(null);
+  const [apiToDelete, setApiToDelete] = useState(null);
+  // An add or delete waiting for the owner to enter the admin key.
+  const [actionNeedingKey, setActionNeedingKey] = useState(null);
 
   useEffect(() => {
     fetchServices();
@@ -67,14 +79,43 @@ export default function App() {
     return { total: apis.length, up, down, avgResponseTime: avg };
   }, [derivedApis]);
 
-  async function handleAddApi(name, url) {
+  // Runs an add or delete. Asks for the admin key first if none is stored,
+  // and again if the backend rejects the stored one (the client forgets it on a 401).
+  async function runAdminAction(action) {
+    if (!getAdminKey()) {
+      setActionNeedingKey(() => action);
+      return;
+    }
     try {
-      await createService(name, url);
-      await fetchServices();
-      setShowAddModal(false);
+      await action();
     } catch (err) {
       setError(err.message);
+      if (err.status === 401) setActionNeedingKey(() => action);
     }
+  }
+
+  function handleAdminKey(key) {
+    const action = actionNeedingKey;
+    setActionNeedingKey(null);
+    saveAdminKey(key);
+    runAdminAction(action);
+  }
+
+  function handleAddApi(name, url) {
+    runAdminAction(async () => {
+      await createService(name, url);
+      await fetchServices();
+    });
+  }
+
+  function handleConfirmDelete() {
+    const api = apiToDelete;
+    setApiToDelete(null);
+    runAdminAction(async () => {
+      await deleteService(api.id);
+      setSelectedApi((selected) => (selected?.id === api.id ? null : selected));
+      await fetchServices();
+    });
   }
 
   async function handleRefresh() {
@@ -191,9 +232,10 @@ export default function App() {
                 avgResponseTime={api.avgResponseTime}
                 lastChecked={api.lastChecked}
                 onClick={() => {
-                setSelectedApi(api);
-                fetchLogs(api.id);
-              }}
+                  setSelectedApi(api);
+                  fetchLogs(api.id);
+                }}
+                onDelete={() => setApiToDelete(api)}
               />
             ))}
           </div>
@@ -202,6 +244,18 @@ export default function App() {
 
       {showAddModal && (
         <AddApiModal onClose={() => setShowAddModal(false)} onAdd={handleAddApi} />
+      )}
+
+      {apiToDelete && (
+        <ConfirmDeleteDialog
+          api={apiToDelete}
+          onCancel={() => setApiToDelete(null)}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
+
+      {actionNeedingKey && (
+        <AdminKeyDialog onCancel={() => setActionNeedingKey(null)} onSubmit={handleAdminKey} />
       )}
 
       {selectedApi && (

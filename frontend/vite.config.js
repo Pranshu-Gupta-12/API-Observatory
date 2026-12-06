@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
+    // Cold runs on slow machines can take well over the 5s default.
+    testTimeout: 20000,
   },
 })

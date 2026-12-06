@@ -12,6 +12,15 @@ async function createService(req, res) {
   res.status(201).json({ success: true, data: service });
 }
 
+async function deleteService(req, res) {
+  const serviceId = parseInt(req.params.id, 10);
+  if (Number.isNaN(serviceId)) {
+    return res.status(400).json({ success: false, error: 'id must be a valid integer' });
+  }
+  await serviceService.deleteService(serviceId);
+  res.status(200).json({ success: true });
+}
+
 async function getServiceLogs(req, res) {
   const serviceId = parseInt(req.params.id, 10);
   if (Number.isNaN(serviceId)) {
@@ -23,4 +32,4 @@ async function getServiceLogs(req, res) {
   res.status(200).json({ success: true, data: result });
 }
 
-module.exports = { listServices, createService, getServiceLogs };
+module.exports = { listServices, createService, deleteService, getServiceLogs };

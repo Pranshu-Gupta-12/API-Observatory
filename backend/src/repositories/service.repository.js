@@ -23,4 +23,10 @@ async function create(name, url) {
   return result.rows[0];
 }
 
-module.exports = { findAll, findById, findByUrl, create };
+// service_logs rows go with it (ON DELETE CASCADE). Returns false when no such service exists.
+async function remove(id) {
+  const result = await query('DELETE FROM services WHERE id = $1', [id]);
+  return result.rowCount > 0;
+}
+
+module.exports = { findAll, findById, findByUrl, create, remove };

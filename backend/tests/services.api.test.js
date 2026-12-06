@@ -1,12 +1,13 @@
 const request = require('supertest');
 const app = require('../src/app');
-const { resetDatabase, insertLog, closeDatabase } = require('./support/database');
+const { pool, resetDatabase, insertLog, closeDatabase } = require('./support/database');
 
 const HOUR = 60 * 60 * 1000;
 const hoursAgo = (hours) => new Date(Date.now() - hours * HOUR);
+const ADMIN_KEY = 'test-admin-key';
 
 async function addService(name, url) {
-  const response = await request(app).post('/api/services').send({ name, url });
+  const response = await request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name, url });
   expect(response.status).toBe(201);
   return response.body.data;
 }
@@ -117,5 +118,54 @@ describe('GET /api/services/:id/logs', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.logs.map((log) => log.response_time_ms)).toEqual([3, 4]);
     expect(response.body.data.pagination).toEqual({ page: 2, limit: 2, totalCount: 5, totalPages: 3 });
+  });
+});
+
+describe('POST /api/services', () => {
+  test('rejects a create without the admin key', async () => {
+    const response = await request(app).post('/api/services').send({ name: 'GitHub', url: 'https://api.github.com' });
+
+    expect(response.status).toBe(401);
+    expect(response.body.success).toBe(false);
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toEqual([]);
+  });
+});
+
+describe('DELETE /api/services/:id', () => {
+  test('deletes an API and its history with the admin key', async () => {
+    const service = await addService('GitHub', 'https://api.github.com');
+    await insertLog(service.id, { status: 'UP', statusCode: 200, responseTimeMs: 100, createdAt: hoursAgo(1) });
+
+    const response = await request(app).delete(`/api/services/${service.id}`).set('X-Admin-Key', ADMIN_KEY);
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toEqual([]);
+    const logs = await request(app).get(`/api/services/${service.id}/logs`);
+    expect(logs.status).toBe(404);
+    const { rows } = await pool.query('SELECT count(*)::int AS count FROM service_logs');
+    expect(rows[0].count).toBe(0);
+  });
+
+  test.each([
+    ['missing', {}],
+    ['wrong', { 'X-Admin-Key': 'not-the-key' }]
+  ])('refuses a delete with a %s admin key and keeps the API', async (_label, headers) => {
+    const service = await addService('GitHub', 'https://api.github.com');
+
+    const response = await request(app).delete(`/api/services/${service.id}`).set(headers);
+
+    expect(response.status).toBe(401);
+    expect(response.body.success).toBe(false);
+    const list = await request(app).get('/api/services');
+    expect(list.body.data.map((s) => s.id)).toEqual([service.id]);
+  });
+
+  test('returns 404 when deleting an API that does not exist', async () => {
+    const response = await request(app).delete('/api/services/999').set('X-Admin-Key', ADMIN_KEY);
+
+    expect(response.status).toBe(404);
   });
 });

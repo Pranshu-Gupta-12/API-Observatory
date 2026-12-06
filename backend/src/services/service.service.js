@@ -27,4 +27,11 @@ async function createService(name, url) {
   return serviceRepository.create(name.trim(), url.trim());
 }
 
-module.exports = { getAllServices, getServiceById, createService, HttpError };
+async function deleteService(id) {
+  const deleted = await serviceRepository.remove(id);
+  if (!deleted) {
+    throw new HttpError(404, `Service with id ${id} not found`);
+  }
+}
+
+module.exports = { getAllServices, getServiceById, createService, deleteService, HttpError };
