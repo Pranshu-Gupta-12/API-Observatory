@@ -1,16 +1,17 @@
-const fs = require('fs');
-const path = require('path');
 const { pool } = require('../config/db');
+const { runMigrations } = require('./migrator');
 
 async function migrate() {
-  const sqlPath = path.join(__dirname, 'migrations', '001_init_schema.sql');
-  const sql = fs.readFileSync(sqlPath, 'utf8');
   try {
-    await pool.query(sql);
-    console.log('Migration completed successfully');
+    const applied = await runMigrations(pool);
+    if (applied.length === 0) {
+      console.log('Database is up to date, no migrations to apply');
+    } else {
+      console.log(`Applied ${applied.length} migration(s): ${applied.join(', ')}`);
+    }
   } catch (err) {
-    console.error('Migration failed', err);
-    process.exit(1);
+    console.error(err.message);
+    process.exitCode = 1;
   } finally {
     await pool.end();
   }

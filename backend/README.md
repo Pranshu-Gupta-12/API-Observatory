@@ -108,8 +108,17 @@ Fetch logs after waiting at least one cron cycle:
 curl http://localhost:3000/api/services/1/logs
 ```
 
-## Testing Strategy
+## Running the tests
 
-- **Unit tests**: target `monitor.engine.js` (mock `pingUrl` to return UP/DOWN/timeout scenarios and assert `service_logs` writes), `analytics.service.js` (mock repository responses and assert uptime percentage/average math), and `validateRequest.js` middleware.
-- **Integration tests**: spin up a test database, run the migration, then hit `app.js` routes directly with `supertest` to verify the full request flow including the database layer.
-- **Cron isolation**: `monitor.cron.js` only wires the schedule; `runMonitoringCycle` is exported separately so it can be invoked directly in tests without waiting on real time or `node-cron`.
+The tests send real HTTP requests to the Express app and use a real PostgreSQL test database, separate from your development database.
+
+1. Set `TEST_DATABASE_URL` in `.env` (see `.env.example`). The database name must end in `_test`, because the tests wipe it. It is created automatically if it does not exist, and all migrations are applied before the tests run.
+2. Run:
+
+```
+npm test
+```
+
+## Migrations
+
+`npm run migrate` applies every numbered file in `src/db/migrations/` (`001_...sql`, `002_...sql`, ...) in order, each in its own transaction. Applied migrations are recorded in the `schema_migrations` table, so each one runs exactly once. To change the schema, add a new numbered file; never edit one that has already been applied.
