@@ -45,13 +45,13 @@ describe('GET /api/services', () => {
   });
 
   test('lists monitored APIs', async () => {
-    await addService('GitHub', 'https://api.github.com');
-    await addService('HTTPBin', 'https://httpbin.org/get');
+    await addService('Cloudflare', 'https://1.1.1.1');
+    await addService('Google DNS', 'https://8.8.8.8/get');
 
     const response = await request(app).get('/api/services');
 
     expect(response.status).toBe(200);
-    expect(response.body.data.map((s) => s.name).sort()).toEqual(['GitHub', 'HTTPBin']);
+    expect(response.body.data.map((s) => s.name).sort()).toEqual(['Cloudflare', 'Google DNS']);
     expect(response.body.data[0]).toEqual(
       expect.objectContaining({ id: expect.any(Number), url: expect.any(String), created_at: expect.any(String) })
     );
@@ -73,7 +73,7 @@ describe('GET /api/services/:id/logs', () => {
   });
 
   test('an API with no checks has empty logs and null analytics', async () => {
-    const service = await addService('New', 'https://example.com');
+    const service = await addService('New', 'https://9.9.9.9');
 
     const response = await request(app).get(`/api/services/${service.id}/logs`);
 
@@ -93,7 +93,7 @@ describe('GET /api/services/:id/logs', () => {
   });
 
   test('returns newest logs first with analytics over its history', async () => {
-    const service = await addService('GitHub', 'https://api.github.com');
+    const service = await addService('Cloudflare', 'https://1.1.1.1');
     const oldDown = hoursAgo(30);
     const failed = hoursAgo(3);
     const succeeded = hoursAgo(2);
@@ -120,7 +120,7 @@ describe('GET /api/services/:id/logs', () => {
   });
 
   test('pages through older logs', async () => {
-    const service = await addService('GitHub', 'https://api.github.com');
+    const service = await addService('Cloudflare', 'https://1.1.1.1');
     for (let hour = 5; hour >= 1; hour -= 1) {
       await insertLog(service.id, { status: 'UP', statusCode: 200, responseTimeMs: hour, createdAt: hoursAgo(hour) });
     }
@@ -135,7 +135,7 @@ describe('GET /api/services/:id/logs', () => {
 
 describe('POST /api/services', () => {
   test('rejects a create without the admin key', async () => {
-    const response = await request(app).post('/api/services').send({ name: 'GitHub', url: 'https://api.github.com' });
+    const response = await request(app).post('/api/services').send({ name: 'Cloudflare', url: 'https://1.1.1.1' });
 
     expect(response.status).toBe(401);
     expect(response.body.success).toBe(false);
@@ -144,8 +144,8 @@ describe('POST /api/services', () => {
   });
 
   test.each([
-    ['missing', { url: 'https://api.github.com' }],
-    ['blank', { name: '   ', url: 'https://api.github.com' }]
+    ['missing', { url: 'https://1.1.1.1' }],
+    ['blank', { name: '   ', url: 'https://1.1.1.1' }]
   ])('rejects a create with a %s name', async (_label, body) => {
     const response = await request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send(body);
 
@@ -156,22 +156,22 @@ describe('POST /api/services', () => {
   });
 
   test('rejects a second API with the same URL', async () => {
-    await addService('GitHub', 'https://api.github.com');
+    await addService('Cloudflare', 'https://1.1.1.1');
 
     const response = await request(app)
       .post('/api/services')
       .set('X-Admin-Key', ADMIN_KEY)
-      .send({ name: 'GitHub again', url: 'https://api.github.com' });
+      .send({ name: 'Cloudflare again', url: 'https://1.1.1.1' });
 
     expect(response.status).toBe(409);
     expect(response.body).toEqual({ success: false, error: expect.stringMatching(/already/i) });
     const list = await request(app).get('/api/services');
-    expect(list.body.data.map((s) => s.name)).toEqual(['GitHub']);
+    expect(list.body.data.map((s) => s.name)).toEqual(['Cloudflare']);
   });
 
   test('two concurrent creates of the same URL give one 201 and one 409', async () => {
     const create = (name) =>
-      request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name, url: 'https://api.github.com' });
+      request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name, url: 'https://1.1.1.1' });
 
     // Lock the table so both requests' duplicate checks queue up, then release it so
     // both pass the check together and race to insert: the database must reject one.
@@ -196,9 +196,88 @@ describe('POST /api/services', () => {
   });
 });
 
+describe('POST /api/services URL safety', () => {
+  async function expectRejected(url, message) {
+    const response = await request(app).post('/api/services').set('X-Admin-Key', ADMIN_KEY).send({ name: 'Unsafe', url });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ success: false, error: message });
+    const list = await request(app).get('/api/services');
+    expect(list.body.data).toEqual([]);
+  }
+
+  test.each(['ftp://example.com/file', 'file:///etc/passwd'])('rejects the non-web URL %s', async (url) => {
+    await expectRejected(url, 'URL must start with http:// or https://');
+  });
+
+  test('rejects a loopback address', async () => {
+    await expectRejected('http://127.0.0.1:3000/health', 'URL must not point to this machine (loopback address 127.0.0.1)');
+  });
+
+  test.each(['10.0.0.5', '192.168.1.1'])('rejects the private network address %s', async (address) => {
+    await expectRejected(`http://${address}/`, `URL must not point to a private network (private address ${address})`);
+  });
+
+  test('rejects the IPv6 loopback address', async () => {
+    await expectRejected('http://[::1]:3000/', 'URL must not point to this machine (loopback address ::1)');
+  });
+
+  test.each(['fc00::1', 'fd12:3456::1'])('rejects the IPv6 unique-local address %s', async (address) => {
+    await expectRejected(`http://[${address}]/`, `URL must not point to a private network (unique-local address ${address})`);
+  });
+
+  test.each([
+    ['http://169.254.169.254/latest/meta-data', '169.254.169.254'],
+    ['http://[fe80::1]/', 'fe80::1']
+  ])('rejects the link-local URL %s', async (url, address) => {
+    await expectRejected(url, `URL must not point to a link-local address (${address})`);
+  });
+
+  test.each(['224.0.0.1', 'ff02::1'])('rejects the multicast address %s', async (address) => {
+    const host = address.includes(':') ? `[${address}]` : address;
+    await expectRejected(`http://${host}/`, `URL must not point to a multicast address (${address})`);
+  });
+
+  test.each(['0.0.0.0', '::'])('rejects the unspecified address %s', async (address) => {
+    const host = address.includes(':') ? `[${address}]` : address;
+    await expectRejected(`http://${host}/`, `URL must not point to an unspecified address (${address})`);
+  });
+
+  test.each(['240.0.0.1', '100.64.0.1', '255.255.255.255', '2001:db8::1'])(
+    'rejects the reserved address %s',
+    async (address) => {
+      const host = address.includes(':') ? `[${address}]` : address;
+      await expectRejected(`http://${host}/`, `URL must not point to a reserved address (${address})`);
+    }
+  );
+
+  test('rejects localhost because it resolves to a loopback address', async () => {
+    // Real DNS lookup: localhost may answer with 127.0.0.1 or ::1 first, depending on the machine.
+    await expectRejected(
+      'http://localhost:3000/health',
+      expect.stringMatching(/^URL must not point to this machine \(localhost resolves to loopback address (127\.0\.0\.1|::1)\)$/)
+    );
+  });
+
+  test('rejects a host name that does not exist', async () => {
+    // ".invalid" names never resolve (RFC 2606), so this fails the same way online or offline.
+    await expectRejected('https://no-such-api.invalid/', 'URL host no-such-api.invalid could not be found');
+  });
+
+  test.each(['https://1.1.1.1/', 'https://[2606:4700:4700::1111]/'])('accepts the public URL %s', async (url) => {
+    const service = await addService('Public', url);
+
+    expect(service.url).toBe(url);
+  });
+
+  test('rejects an IPv4-mapped IPv6 loopback address', async () => {
+    await expectRejected('http://[::ffff:127.0.0.1]/', 'URL must not point to this machine (loopback address 127.0.0.1)');
+  });
+});
+
 describe('DELETE /api/services/:id', () => {
   test('deletes an API and its history with the admin key', async () => {
-    const service = await addService('GitHub', 'https://api.github.com');
+    const service = await addService('Cloudflare', 'https://1.1.1.1');
     await insertLog(service.id, { status: 'UP', statusCode: 200, responseTimeMs: 100, createdAt: hoursAgo(1) });
 
     const response = await request(app).delete(`/api/services/${service.id}`).set('X-Admin-Key', ADMIN_KEY);
@@ -217,7 +296,7 @@ describe('DELETE /api/services/:id', () => {
     ['missing', {}],
     ['wrong', { 'X-Admin-Key': 'not-the-key' }]
   ])('refuses a delete with a %s admin key and keeps the API', async (_label, headers) => {
-    const service = await addService('GitHub', 'https://api.github.com');
+    const service = await addService('Cloudflare', 'https://1.1.1.1');
 
     const response = await request(app).delete(`/api/services/${service.id}`).set(headers);
 
