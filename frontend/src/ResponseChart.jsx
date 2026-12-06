@@ -8,7 +8,7 @@ import {
   Tooltip,
   ReferenceLine,
 } from 'recharts';
-import { formatTime } from './mockData';
+import { formatTime } from './utils/time';
 
 function CustomTooltip({ active, payload, label }) {
   if (!active || !payload || !payload.length) return null;

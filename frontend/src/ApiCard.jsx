@@ -1,4 +1,4 @@
-import { formatTimestamp } from './mockData';
+import { formatTimestamp } from './utils/time';
 import { Clock, ExternalLink, ChevronRight } from 'lucide-react';
 
 export default function ApiCard({ api, status, avgResponseTime, lastChecked, onClick }) {

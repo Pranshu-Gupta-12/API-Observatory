@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import axios from 'axios';
-import { Plus, Radio, RefreshCw } from 'lucide-react';
+import { AlertCircle, Plus, Radio, RefreshCw, X } from 'lucide-react';
+import { createService, getServiceLogs, listServices } from './api/client';
 import MetricBar from './MetricBar';
 import ApiCard from './ApiCard';
 import AddApiModal from './AddApiModal';
@@ -11,70 +11,49 @@ export default function App() {
   const [selectedApi, setSelectedApi] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [serviceLogs, setServiceLogs] = useState({});
+  const [serviceAnalytics, setServiceAnalytics] = useState({});
+  const [error, setError] = useState(null);
+
   useEffect(() => {
     fetchServices();
   }, []);
 
-  
-
   async function fetchLogs(serviceId) {
-  try {
-    const response = await axios.get(
-      `http://localhost:3000/api/services/${serviceId}/logs`
-    );
-
-    console.log("LOGS RESPONSE:", response.data);
-
-    setServiceLogs((prev) => ({
-      ...prev,
-      [serviceId]: response.data.data.logs,
-    }));
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-async function fetchServices() {
-  try {
-    const response = await axios.get(
-      "http://localhost:3000/api/services"
-    );
-
-    const data = response.data.data;
-
-    setApis(data);
-
-    data.forEach((service) => {
-      fetchLogs(service.id);
-    });
-  } catch (error) {
-    console.error(error);
+    try {
+      const { logs, analytics } = await getServiceLogs(serviceId);
+      setServiceLogs((prev) => ({ ...prev, [serviceId]: logs }));
+      setServiceAnalytics((prev) => ({ ...prev, [serviceId]: analytics }));
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
-}
+  async function fetchServices() {
+    try {
+      const data = await listServices();
+      setApis(data);
+      setError(null);
+      data.forEach((service) => fetchLogs(service.id));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
-
-  console.log(serviceLogs);
   const derivedApis = apis.map((api) => {
-  const apiLogs = serviceLogs[api.id] || [];
+    const apiLogs = serviceLogs[api.id] || [];
 
-  if (apiLogs.length === 0) {
+    if (apiLogs.length === 0) {
+      return { ...api, status: 'UNKNOWN', avgResponseTime: 0, lastChecked: null };
+    }
+
+    const latestLog = apiLogs[0];
+
     return {
       ...api,
-      status: 'UNKNOWN',
-      avgResponseTime: 0,
-      lastChecked: null,
+      status: latestLog.uptime_status,
+      avgResponseTime: latestLog.response_time_ms,
+      lastChecked: latestLog.created_at,
     };
-  }
-
-  const latestLog = apiLogs[0];
-
-  return {
-    ...api,
-    status: latestLog.uptime_status,
-    avgResponseTime: latestLog.response_time_ms,
-    lastChecked: latestLog.created_at,
-  };
   });
 
   const metrics = useMemo(() => {
@@ -89,24 +68,14 @@ async function fetchServices() {
   }, [derivedApis]);
 
   async function handleAddApi(name, url) {
-  try {
-    const response = await axios.post(
-      "http://localhost:3000/api/services",
-      {
-        name,
-        url,
-      }
-    );
-
-    console.log(response.data);
-
-    await fetchServices();
-
-    setShowAddModal(false);
-  } catch (error) {
-    console.error(error);
+    try {
+      await createService(name, url);
+      await fetchServices();
+      setShowAddModal(false);
+    } catch (err) {
+      setError(err.message);
+    }
   }
-}
 
   async function handleRefresh() {
     await fetchServices();
@@ -171,6 +140,23 @@ async function fetchServices() {
           </p>
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 flex items-start gap-3 rounded-xl border border-down/30 bg-down/10 px-4 py-3 text-sm text-slate-200"
+          >
+            <AlertCircle className="w-4 h-4 text-down shrink-0 mt-0.5" />
+            <p className="flex-1">{error}</p>
+            <button
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="text-muted hover:text-slate-200 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <MetricBar
           total={metrics.total}
           up={metrics.up}
@@ -222,6 +208,7 @@ async function fetchServices() {
         <DetailPanel
           api={selectedDerived || selectedApi}
           logs={serviceLogs[selectedApi.id] || []}
+          analytics={serviceAnalytics[selectedApi.id]}
           onClose={() => setSelectedApi(null)}
         />
       )}

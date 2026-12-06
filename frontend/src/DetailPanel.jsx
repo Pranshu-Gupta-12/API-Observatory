@@ -1,5 +1,5 @@
 import { X, ExternalLink, Hash, Clock } from 'lucide-react';
-import { formatTimestamp, formatTime } from './mockData';
+import { formatTimestamp, formatTime } from './utils/time';
 import ResponseChart from './ResponseChart';
 
 function StatusBadge({ code }) {
@@ -18,7 +18,7 @@ function LatencyBadge({ ms }) {
   return <span className={`text-xs font-semibold tabular ${color}`}>{ms}ms</span>;
 }
 
-  export default function DetailPanel({ api, logs, onClose }) {
+export default function DetailPanel({ api, logs, analytics, onClose }) {
 
   const sorted = [...logs].sort(
     (a, b) => new Date(b.created_at) - new Date(a.created_at)
@@ -47,7 +47,11 @@ function LatencyBadge({ ms }) {
     <div className="fixed inset-0 z-40 flex" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="panel-enter w-full max-w-lg bg-surface border-l border-border flex flex-col h-full overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="detail-panel-title"
+        className="panel-enter w-full max-w-lg bg-surface border-l border-border flex flex-col h-full overflow-hidden">
         <div className="flex items-start justify-between p-5 border-b border-border shrink-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
@@ -58,7 +62,7 @@ function LatencyBadge({ ms }) {
                 {status}
               </span>
             </div>
-            <h2 className="font-semibold text-slate-100 text-base truncate">{api.name}</h2>
+            <h2 id="detail-panel-title" className="font-semibold text-slate-100 text-base truncate">{api.name}</h2>
             <a
               href={api.url}
               target="_blank"
@@ -78,7 +82,7 @@ function LatencyBadge({ ms }) {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 p-5 border-b border-border shrink-0">
+        <div className="grid grid-cols-3 gap-3 p-5 border-b border-border shrink-0">
           <div className="bg-obsidian rounded-lg p-3 border border-border">
             <p className="text-xs text-muted uppercase tracking-widest mb-1">Avg Latency</p>
             <p className={`text-xl font-bold tabular ${avgResponseTime > 1000 ? 'text-down' : avgResponseTime > 400 ? 'text-warn' : 'text-up'}`}>
@@ -88,6 +92,12 @@ function LatencyBadge({ ms }) {
           <div className="bg-obsidian rounded-lg p-3 border border-border">
             <p className="text-xs text-muted uppercase tracking-widest mb-1">Log Count</p>
             <p className="text-xl font-bold tabular text-slate-100">{logs.length}</p>
+          </div>
+          <div className="bg-obsidian rounded-lg p-3 border border-border">
+            <p className="text-xs text-muted uppercase tracking-widest mb-1">Uptime (24h)</p>
+            <p className="text-xl font-bold tabular text-slate-100">
+              {analytics?.uptimePercentage24h != null ? `${analytics.uptimePercentage24h}%` : '—'}
+            </p>
           </div>
         </div>
 
