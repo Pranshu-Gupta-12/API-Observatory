@@ -26,4 +26,4 @@ Frontend: `AddApiModal` waits for the add to finish. A server error (400, 409, o
 
 Checked by hand on a fresh backend on port 3001 with a throwaway key: missing name gives 400, a concurrent pair gives 201 and 409, a duplicate gives 409. In the browser: a wrong key shows its error in the prompt; with the right key the duplicate shows inline; fixing the URL closes the form and the new card says "Not checked yet". Test rows were deleted afterwards. Port 3000 still runs an older backend process started outside this session, so it needs a restart (`npm start` in `backend/`) to pick up this change.
 
-Follow-up (not in scope): the details panel shows "DOWN" for an API with no checks yet (`DetailPanel.jsx` derives status from a missing log).
+Follow-up, also done: the details panel showed "DOWN", "0ms" and an empty chart for an API with no checks. It now shows "Not checked yet", "—" and "Results appear here after the first check." 1 new App test (failed before the fix), and checked in the browser.

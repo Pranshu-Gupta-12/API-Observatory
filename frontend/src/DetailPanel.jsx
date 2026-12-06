@@ -26,8 +26,10 @@ export default function DetailPanel({ api, logs, analytics, onClose }) {
 
   const latestLog = sorted[0];
 
-  const status =
-  latestLog && latestLog.status_code >= 200 && latestLog.status_code < 400
+  const isUnchecked = !latestLog;
+  const status = isUnchecked
+    ? 'Not checked yet'
+    : latestLog.status_code >= 200 && latestLog.status_code < 400
     ? 'UP'
     : 'DOWN';
 
@@ -56,9 +58,15 @@ export default function DetailPanel({ api, logs, analytics, onClose }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1">
               <span
-                className={`w-2 h-2 rounded-full shrink-0 ${isUp ? 'bg-up dot-up' : 'bg-down dot-down'}`}
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isUnchecked ? 'bg-muted' : isUp ? 'bg-up dot-up' : 'bg-down dot-down'
+                }`}
               />
-              <span className={`text-xs font-bold tracking-widest uppercase ${isUp ? 'text-up' : 'text-down'}`}>
+              <span
+                className={`text-xs ${
+                  isUnchecked ? 'text-muted' : `font-bold tracking-widest uppercase ${isUp ? 'text-up' : 'text-down'}`
+                }`}
+              >
                 {status}
               </span>
             </div>
@@ -85,9 +93,13 @@ export default function DetailPanel({ api, logs, analytics, onClose }) {
         <div className="grid grid-cols-3 gap-3 p-5 border-b border-border shrink-0">
           <div className="bg-obsidian rounded-lg p-3 border border-border">
             <p className="text-xs text-muted uppercase tracking-widest mb-1">Avg Latency</p>
-            <p className={`text-xl font-bold tabular ${avgResponseTime > 1000 ? 'text-down' : avgResponseTime > 400 ? 'text-warn' : 'text-up'}`}>
-              {avgResponseTime}ms
-            </p>
+            {isUnchecked ? (
+              <p className="text-xl font-bold tabular text-slate-100">—</p>
+            ) : (
+              <p className={`text-xl font-bold tabular ${avgResponseTime > 1000 ? 'text-down' : avgResponseTime > 400 ? 'text-warn' : 'text-up'}`}>
+                {avgResponseTime}ms
+              </p>
+            )}
           </div>
           <div className="bg-obsidian rounded-lg p-3 border border-border">
             <p className="text-xs text-muted uppercase tracking-widest mb-1">Log Count</p>
@@ -102,7 +114,11 @@ export default function DetailPanel({ api, logs, analytics, onClose }) {
         </div>
 
         <div className="p-5 border-b border-border shrink-0">
-          <ResponseChart logs={logs} />
+          {isUnchecked ? (
+            <p className="text-sm text-muted">Results appear here after the first check.</p>
+          ) : (
+            <ResponseChart logs={logs} />
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto">

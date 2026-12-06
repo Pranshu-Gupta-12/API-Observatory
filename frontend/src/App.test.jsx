@@ -80,6 +80,19 @@ describe('API details', () => {
     expect(within(panel).getByText('87.5%')).toBeInTheDocument();
     expect(within(panel).getByText('Uptime (24h)')).toBeInTheDocument();
   });
+
+  it('an API with no checks yet says so instead of DOWN', async () => {
+    fakeBackend([{ id: 3, name: 'Brand new', url: 'https://new.example.com' }]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: /^Brand new/ }));
+
+    const panel = await screen.findByRole('dialog', { name: 'Brand new' });
+    expect(within(panel).getByText('Not checked yet')).toBeInTheDocument();
+    expect(within(panel).queryByText('DOWN')).not.toBeInTheDocument();
+    expect(within(panel).queryByText('0ms')).not.toBeInTheDocument();
+  });
 });
 
 describe('errors', () => {
