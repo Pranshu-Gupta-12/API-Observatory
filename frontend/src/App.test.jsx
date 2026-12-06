@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { delay, http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 import { API_URL, server } from './test/server';
@@ -106,12 +106,81 @@ describe('errors', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Database unavailable');
   });
+});
 
-  it('shows a readable message when the backend cannot be reached', async () => {
-    server.use(http.get(`${API_URL}/api/services`, () => HttpResponse.error()));
+describe('waking up the server', () => {
+  const WAKING = /Waking up the server \(free hosting\), this can take up to a minute/;
+
+  // The free host sleeps when idle: until `wakeAfterMs` has passed, every request fails.
+  function sleepingBackend(wakeAfterMs) {
+    const wakesAt = Date.now() + wakeAfterMs;
+    const asleep = () => Date.now() < wakesAt;
+    fakeBackend();
+    server.use(
+      http.get(`${API_URL}/api/services`, () => (asleep() ? HttpResponse.error() : undefined)),
+      http.get(`${API_URL}/health`, () =>
+        asleep() ? HttpResponse.error() : HttpResponse.json({ success: true, status: 'healthy' })
+      )
+    );
+  }
+
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it('shows a waking-up message while the backend is unreachable, and hides it once it answers', async () => {
+    sleepingBackend(30_000);
     render(<App />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server');
+    expect(await screen.findByRole('status')).toHaveTextContent(WAKING);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(await screen.findByRole('button', { name: /^Auth Service/ })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows the message while the backend is slow to answer, and hides it once it does', async () => {
+    fakeBackend();
+    server.use(
+      http.get(`${API_URL}/api/services`, async () => {
+        await delay(20_000);
+        return HttpResponse.json({ success: true, data: services });
+      })
+    );
+    render(<App />);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(screen.getByRole('status')).toHaveTextContent(WAKING);
+
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await screen.findByRole('button', { name: /^Auth Service/ })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('gives up after about 90 seconds with an error and a retry button that tries again', async () => {
+    sleepingBackend(10 * 60_000);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<App />);
+    expect(await screen.findByRole('status')).toHaveTextContent(WAKING);
+
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(11_000);
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('Could not reach the server');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fakeBackend();
+    await user.click(within(error).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('button', { name: /^Auth Service/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

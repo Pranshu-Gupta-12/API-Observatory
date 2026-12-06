@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { AlertCircle, Plus, Radio, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Loader2, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import {
   ApiError,
   createService,
@@ -7,6 +7,7 @@ import {
   getAdminKey,
   getServiceLogs,
   listServices,
+  onServerWaking,
   saveAdminKey,
 } from './api/client';
 import MetricBar from './MetricBar';
@@ -22,10 +23,15 @@ export default function App() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [serviceLogs, setServiceLogs] = useState({});
   const [serviceAnalytics, setServiceAnalytics] = useState({});
+  // The banner's error: { message, canRetry }. Retry reloads the dashboard, so it is only
+  // offered when loading failed because the server could not be reached.
   const [error, setError] = useState(null);
   const [apiToDelete, setApiToDelete] = useState(null);
   // An add or delete waiting for the owner to enter the admin key.
   const [actionNeedingKey, setActionNeedingKey] = useState(null);
+  const [serverWaking, setServerWaking] = useState(false);
+
+  useEffect(() => onServerWaking(setServerWaking), []);
 
   useEffect(() => {
     fetchServices();
@@ -37,7 +43,7 @@ export default function App() {
       setServiceLogs((prev) => ({ ...prev, [serviceId]: logs }));
       setServiceAnalytics((prev) => ({ ...prev, [serviceId]: analytics }));
     } catch (err) {
-      setError(err.message);
+      showLoadError(err);
     }
   }
 
@@ -48,8 +54,12 @@ export default function App() {
       setError(null);
       data.forEach((service) => fetchLogs(service.id));
     } catch (err) {
-      setError(err.message);
+      showLoadError(err);
     }
+  }
+
+  function showLoadError(err) {
+    setError({ message: err.message, canRetry: err.status === null });
   }
 
   const derivedApis = apis.map((api) => {
@@ -134,7 +144,7 @@ export default function App() {
         await fetchServices();
       });
     } catch (err) {
-      setError(err.message);
+      setError({ message: err.message, canRetry: false });
     }
   }
 
@@ -201,13 +211,31 @@ export default function App() {
           </p>
         </div>
 
+        {serverWaking && (
+          <div
+            role="status"
+            className="mb-6 flex items-center gap-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-slate-200"
+          >
+            <Loader2 className="w-4 h-4 text-accent shrink-0 animate-spin" />
+            <p>Waking up the server (free hosting), this can take up to a minute.</p>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
             className="mb-6 flex items-start gap-3 rounded-xl border border-down/30 bg-down/10 px-4 py-3 text-sm text-slate-200"
           >
             <AlertCircle className="w-4 h-4 text-down shrink-0 mt-0.5" />
-            <p className="flex-1">{error}</p>
+            <p className="flex-1">{error.message}</p>
+            {error.canRetry && (
+              <button
+                onClick={handleRefresh}
+                className="text-xs font-semibold text-slate-200 border border-border rounded-lg px-2.5 py-1 hover:bg-elevated transition-colors"
+              >
+                Retry
+              </button>
+            )}
             <button
               onClick={() => setError(null)}
               aria-label="Dismiss error"
