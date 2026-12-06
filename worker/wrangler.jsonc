@@ -3,6 +3,9 @@
   "name": "api-observatory-monitor",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  // Cron-only Worker: no fetch handler, so no public workers.dev URL or preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
   "triggers": {
     // Checks every 15 minutes; deletes logs older than RETENTION_DAYS daily at 03:00 UTC.
     // Each one is routed in src/scheduledHandler.js (CRONS).
